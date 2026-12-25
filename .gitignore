@@ -1,0 +1,11 @@
+# build directories / fetched sources
+/kernel/
+/out/
+/KernelSU-3.3.2/
+/toolchain/
+/tools/
+*.tar.gz
+
+# build outputs
+/kernelsu-*.ko
+/boot*.img
