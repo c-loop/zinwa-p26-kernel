@@ -3,6 +3,19 @@
 适用于 **Zinwa P26（MT6789 / Q25）** 的 LineageOS 24.0 nightly（2026-12-18）内核修改版：
 在官方内核基础上加入 **Droidspaces 容器所需 kABI 补丁与配置**，并新增 **KernelSU v3.3.2 LKM 的导出符号**，同时保持原有 vendor 模块 ABI 完全兼容。
 
+> **English summary**: Custom Linux 5.10.198 kernel for the Zinwa P26 (MT6789 / Q25) running LineageOS 24.0 / Android 17 (nightly 2026-12-18). It adds the Droidspaces kABI patches and container config (SYSVIPC, POSIX mqueue, IPC/PID/UTS/NET/USER namespaces, NAT/macvlan/veth) and exports the 60 kernel-internal symbols required by the KernelSU v3.3.2 LKM — while keeping the vendor-module ABI untouched (904 vendor modules, 0 CRC mismatches, existing export CRCs unchanged). Prebuilt boot images and `kernelsu.ko` are in `prebuilt/`; everything needed to rebuild from source is in `patches/`, `configs/` and `scripts/`.
+
+## 目录
+
+- [改动内容](#改动内容)
+- [验证结果](#验证结果)
+- [预编译产物](#预编译产物)
+- [刷机](#刷机)
+- [从源码构建](#从源码构建)
+- [仓库结构](#仓库结构)
+- [已知限制](#已知限制)
+- [许可证与致谢](#许可证与致谢)
+
 | 项目 | 值 |
 |---|---|
 | 设备 | Zinwa P26（MT6789 / Q25），A/B 分区，1440×1440 屏 |
@@ -66,7 +79,9 @@ KernelSU 模块以外部模块方式针对本内核树编译（`patches/ksu/Kern
 | KernelSU | ✅ 管理器显示“工作中 / 32767-7 / LKM”，`ksud` 开机钩子（post-fs-data / services）正常执行 |
 | Droidspaces | ✅ 内核检查通过（`/proc/sysvipc`、ipc/net/pid/user/uts 命名空间、`unshare -Ur` 可用） |
 
-## 预编译产物（`prebuilt/`）
+## 预编译产物
+
+位于 `prebuilt/`：
 
 | 文件 | 大小 | SHA-256 | 说明 |
 |---|---|---|---|
