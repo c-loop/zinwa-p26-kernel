@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fetch the LineageOS P26 kernel source at the target commit, apply the
-# Droidspaces kABI patches + the KernelSU export shim, merge the config and
-# build Image.gz.
+# Droidspaces kABI patches + the KernelSU export shim + the built-in NoMount
+# driver, merge the config and build Image.gz.
 #
 # Requirements (Linux x86_64 host): git/curl, tar, bc, bison, flex, python3,
 # make, gcc, gzip, xz, cpio, patch, diff, and an aarch64 clang toolchain
@@ -57,7 +57,60 @@ if [ "${ENABLE_KSU_EXPORTS:-1}" = "1" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Config: official 20261218 config + droidspaces fragments
+# 3b. NoMount built-in driver (fs/nomount + CONFIG_NOMOUNT=y)
+#     NoMount's kernel part is a self-contained VFS ops-hijack module (it swaps
+#     the target superblock / directory inode operation tables at runtime). It
+#     does not patch core VFS code, adds no EXPORT_SYMBOL and changes no struct
+#     layout, so the vendor-module ABI stays untouched.
+#     Built-in (=y) instead of an LKM: this non-GKI tree does not export the
+#     VFS symbols a nomount.ko would need.
+#     Set ENABLE_NOMOUNT=0 to build without NoMount.
+# ---------------------------------------------------------------------------
+if [ "${ENABLE_NOMOUNT:-1}" = "1" ]; then
+    NOMOUNT_SRC="$REPO/patches/nomount"
+    for f in Kconfig Makefile nomount.c nomount.h; do
+        [ -f "$NOMOUNT_SRC/$f" ] || { echo "ERROR: missing $NOMOUNT_SRC/$f"; exit 1; }
+    done
+    mkdir -p "$KERNEL_SRC/fs/nomount"
+    cp -f "$NOMOUNT_SRC/Kconfig" "$NOMOUNT_SRC/Makefile" \
+          "$NOMOUNT_SRC/nomount.c" "$NOMOUNT_SRC/nomount.h" "$KERNEL_SRC/fs/nomount/"
+
+    if ! grep -q 'fs/nomount/Kconfig' "$KERNEL_SRC/fs/Kconfig"; then
+        # Insert the source line right before the last endmenu of fs/Kconfig.
+        awk '
+            { lines[NR] = $0 }
+            /^endmenu/ { last = NR }
+            END {
+                for (i = 1; i <= NR; i++) {
+                    if (i == last) print "source \"fs/nomount/Kconfig\""
+                    print lines[i]
+                }
+            }
+        ' "$KERNEL_SRC/fs/Kconfig" > "$KERNEL_SRC/fs/Kconfig.tmp"
+        mv "$KERNEL_SRC/fs/Kconfig.tmp" "$KERNEL_SRC/fs/Kconfig"
+        echo "patched: fs/Kconfig (source \"fs/nomount/Kconfig\")"
+    fi
+
+    if ! grep -q 'CONFIG_NOMOUNT' "$KERNEL_SRC/fs/Makefile"; then
+        printf '\nobj-$(CONFIG_NOMOUNT) += nomount/\n' >> "$KERNEL_SRC/fs/Makefile"
+        echo "patched: fs/Makefile (obj-\$(CONFIG_NOMOUNT) += nomount/)"
+    fi
+    echo "NoMount driver installed (fs/nomount, built-in; upstream v2.4.0)"
+else
+    # ENABLE_NOMOUNT=0: undo a previous integration so the tree really builds
+    # without NoMount (its Kconfig entry defaults to y once present).
+    if [ -d "$KERNEL_SRC/fs/nomount" ] || \
+       grep -q 'fs/nomount/Kconfig' "$KERNEL_SRC/fs/Kconfig" 2>/dev/null || \
+       grep -q 'CONFIG_NOMOUNT' "$KERNEL_SRC/fs/Makefile" 2>/dev/null; then
+        rm -rf "$KERNEL_SRC/fs/nomount"
+        sed -i '/fs\/nomount\/Kconfig/d' "$KERNEL_SRC/fs/Kconfig"
+        sed -i '/CONFIG_NOMOUNT/d' "$KERNEL_SRC/fs/Makefile"
+        echo "NoMount driver removed (ENABLE_NOMOUNT=0)"
+    fi
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Config: official 20261218 config + droidspaces fragments (+ nomount)
 # ---------------------------------------------------------------------------
 mkdir -p "$KERNEL_OUT"
 cp -f "$STOCK_CONFIG" "$KERNEL_OUT/.config"
@@ -67,11 +120,23 @@ export ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang
 export LC_ALL=C
 
 make -C "$KERNEL_SRC" O="$KERNEL_OUT" olddefconfig >/dev/null
+MERGE_CFGS=(
+    "$REPO/patches/config/droidspaces-core.config"
+    "$REPO/patches/config/droidspaces-net.config"
+)
+if [ "${ENABLE_NOMOUNT:-1}" = "1" ]; then
+    MERGE_CFGS+=("$REPO/patches/config/nomount.config")
+fi
 "$KERNEL_SRC/scripts/kconfig/merge_config.sh" -m -O "$KERNEL_OUT" \
     "$STOCK_CONFIG" \
-    "$REPO/patches/config/droidspaces-core.config" \
-    "$REPO/patches/config/droidspaces-net.config" >/dev/null
+    "${MERGE_CFGS[@]}" >/dev/null
 make -C "$KERNEL_SRC" O="$KERNEL_OUT" olddefconfig >/dev/null
+
+if [ "${ENABLE_NOMOUNT:-1}" = "1" ]; then
+    grep -q '^CONFIG_NOMOUNT=y$' "$KERNEL_OUT/.config" || {
+        echo "ERROR: CONFIG_NOMOUNT=y missing from final .config"; exit 1; }
+    echo "== NoMount: CONFIG_NOMOUNT=y"
+fi
 
 echo "== ABI-sensitive options that must stay disabled:"
 for o in CGROUP_DEVICE BRIDGE_NETFILTER CGROUP_PIDS CFS_BANDWIDTH NF_TABLES; do
