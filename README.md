@@ -32,24 +32,26 @@
 
 | 镜像 | 内容 | 带 root？ |
 |---|---|---|
-| `prebuilt/boot-droidspaces-20261218.img` | Droidspaces 内核（kABI 补丁 + 容器配置）+ 官方原始 ramdisk | ❌ **不带 root** |
-| `prebuilt/boot-droidspaces-ksu-20261218.img` | 重新编译的内核（含 KernelSU 所需 60 个导出符号）+ `ksud` 修补过的 ramdisk（内嵌 `ksuinit`、`kernelsu.ko`、`ksu_config`） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
-| `prebuilt/kernelsu-3.3.2.ko` | 针对本内核编译的 KernelSU LKM 模块 | 供自行用 `ksud` 打包/升级 |
+| `prebuilt/boot-droidspaces-20261218.img` | Droidspaces 内核（kABI 补丁 + 容器配置）+ 官方原始 ramdisk（v1.0，**不含 NoMount**） | ❌ **不带 root** |
+| `prebuilt/boot-droidspaces-ksu-20261218.img` | 重新编译的内核（含 KernelSU 所需 60 个导出符号）+ `ksud` 修补过的 ramdisk（v1.0，**不含 NoMount**） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
+| `prebuilt/boot-droidspaces-nomount-20261218.img` | 同上 Droidspaces 内核 + **内置 NoMount v2.4.0**（`CONFIG_NOMOUNT=y`）+ 官方原始 ramdisk（v1.1） | ❌ **不带 root** |
+| `prebuilt/boot-droidspaces-ksu-nomount-20261218.img` | Droidspaces 内核 + **内置 NoMount v2.4.0** + KernelSU 60 个导出符号 + `ksud` 修补过的 ramdisk（v1.1，**推荐**） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
+| `prebuilt/kernelsu-3.3.2.ko` | 针对本内核编译的 KernelSU LKM 模块（v1.1 已用本次工具链重编，与两个 KSU 镜像均兼容） | 供自行用 `ksud` 打包/升级 |
 
-- 刷了 **`boot-droidspaces-ksu-20261218.img`**：开机时 ramdisk 里的 `ksuinit` 会 `finit_module` 加载 `kernelsu.ko`，KernelSU 管理器首页显示“**工作中**”就表示 root 已生效。`su` 执行、应用授权、模块管理全部由 KernelSU 管理器负责，**内核里没有内置 su 二进制，也不是“全员 root”**。
-- 刷了 **`boot-droidspaces-20261218.img`**：只有 Droidspaces 容器所需的 kABI 补丁和内核配置，**没有任何 root**。
-- 两个镜像的内核是同一份源码编译的，区别只在“是否带 60 个 KSU 导出符号 + ramdisk 是否换成 KSU 启动器”。想关掉 root 直接刷回不带 ksu 的镜像即可，数据不受影响。
-
-> ⚠️ **NoMount 是 v1.1 新增的内置驱动，`prebuilt/` 里的镜像仍是 v1.0 产物（不含 NoMount）。** 需要 NoMount 请按[从源码构建](#从源码构建)重新编译内核并打包 boot 镜像（`scripts/01-build-kernel.sh` 默认 `ENABLE_NOMOUNT=1`，产物同时包含 Droidspaces 能力 + KSU 导出符号 + 内置 NoMount），再按第 2、4 步打包/打 KSU 补丁。NoMount 驱动本身是内置的（`CONFIG_NOMOUNT=y`），不需要额外的 `.ko`。
+- 刷了 **`boot-droidspaces-ksu-20261218.img`** / **`boot-droidspaces-ksu-nomount-20261218.img`**：开机时 ramdisk 里的 `ksuinit` 会 `finit_module` 加载 `kernelsu.ko`，KernelSU 管理器首页显示“**工作中**”就表示 root 已生效。`su` 执行、应用授权、模块管理全部由 KernelSU 管理器负责，**内核里没有内置 su 二进制，也不是“全员 root”**。
+- 刷了 **`boot-droidspaces-20261218.img`** / **`boot-droidspaces-nomount-20261218.img`**：只有 Droidspaces 容器所需的 kABI 补丁、内核配置（后者外加 NoMount 驱动），**没有任何 root**。
+- 同一代的两个镜像内核是同一份源码编译的，区别只在“是否带 60 个 KSU 导出符号 + ramdisk 是否换成 KSU 启动器”。想关掉 root 直接刷回不带 ksu 的镜像即可，数据不受影响。
+- **NoMount 驱动是内置的（`CONFIG_NOMOUNT=y`），不需要额外的 `.ko`**；安装 NoMount 模块必须用带 KSU 的镜像（`boot-droidspaces-ksu-nomount-20261218.img`）。v1.1 的两个 NoMount 镜像已用 Ubuntu 20.04 + clang 12.0.0 实际编译、打包并通过镜像内容校验（详见[验证结果](#验证结果)），**尚未上机实测**。
 
 ### 版本信息
 
 | 项目 | 版本 / 值 |
 |---|---|
-| 仓库版本 | **v1.1**（2026-12-26，新增 NoMount 内置支持；v1.0 为 2026-12-25 首次发布） |
+| 仓库版本 | **v1.1**（2026-12-26，新增 NoMount 内置支持并已实际编译、打包 boot 镜像；v1.0 为 2026-12-25 首次发布） |
 | 适配 ROM | LineageOS 24.0 nightly `20261218`（`lineage-24.0-20261218-nightly-P26-signed.zip`）· Android 17 / API 37 · build `CP2A.260605.016` |
 | 内核 | `5.10.198-gd2ef5045bfc1` · 源码 `LineageOS/android_kernel_xelex_mt6789` @ `d2ef5045bfc199f1b2326b859b4386c243c5533c` |
-| 内核编译 | Android clang `r416183b`（clang 12.0.5）· `LLVM=1 LLVM_IAS=1` · `CONFIG_LTO_CLANG_FULL` + `CONFIG_CFI_CLANG` · `LLVM=1` 链接 |
+| 内核编译（v1.0 官方对齐） | Android clang `r416183b`（clang 12.0.5）· `LLVM=1 LLVM_IAS=1` · `CONFIG_LTO_CLANG_FULL` + `CONFIG_CFI_CLANG` · `LLVM=1` 链接 |
+| 内核编译（v1.1 本次实测） | Ubuntu 20.04 `clang-12` / `lld-12`（clang **12.0.0**）· 相同配置与 LTO/CFI 选项 · kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`；构建产物与 v1.0 的 `kernelsu.ko` 239 个符号 CRC 全部一致 |
 | NoMount | **v2.4.0 内置**（`CONFIG_NOMOUNT=y`，驱动协议 v24，`fs/nomount`，无新增导出符号）· 需配合 KernelSU 的 NoMount metamodule（`NoMount-v2.4.0-release-875.zip`）使用 |
 | KernelSU 管理器 | **v3.3.2（32767-7）**，APK 文件名 `KernelSU_v3.3.2_32767-release.apk` |
 | KernelSU 内核驱动 | v3.3.2 **LKM** · `KSU_VERSION=32767` · UAPI 7 · `vermagic 5.10.198-gd2ef5045bfc1 SMP preempt mod_unload modversions aarch64` |
@@ -109,7 +111,7 @@ KernelSU 模块以外部模块方式针对本内核树编译（`patches/ksu/Kern
   3. 配置合并阶段追加 `patches/config/nomount.config`（`CONFIG_NOMOUNT=y`；其 `select KEYS` 在官方配置里已是 `=y`），并在 `olddefconfig` 后校验 `.config` 中确实存在 `CONFIG_NOMOUNT=y`。
 - **内核侧依赖均已满足**：`CONFIG_KEYS=y`、`CONFIG_JUMP_LABEL=y`、`CONFIG_MODULE_SIG` 关闭；驱动源码对 5.10 有对应兼容分支（`inode_permission` 双参数、`vfs_getattr_nosec` 探测、`iterate`/`iterate_shared` 等）。
 - **与 KernelSU 的关系**：驱动不依赖任何 KSU 内核符号；NoMount 以 metamodule 形式安装（`metamodule=true`），由 `ksud` 负责在 `post-fs-data` 阶段执行其 `metamount.sh`——KernelSU v3.3.2 的 `ksud` 已包含 metamodule 逻辑，本仓库的 KSU LKM 方案可直接用。模块安装脚本会用 `nm version` 探测驱动，发现已内置就跳过 LKM 加载。
-- **未在真机验证**：本次只完成源码与构建脚本集成，未实际编译/上机；首次构建若遇 clang 12 的编译告警/报错或 LineageOS/MTK 树的 VFS 回移差异，需按报错做小适配（见[已知限制](#已知限制)）。
+- **编译验证（v1.1）**：已在 Ubuntu 20.04（WSL2）+ `clang-12`/`lld-12` 12.0.0 上实际构建通过：`fs/nomount/nomount.o` 在 `CONFIG_WERROR=y` 下**零告警**编出，`vmlinux` 中包含 `nomount_init` / `__initcall_..._nomount_init5` 及 `NoMount: Loaded successfully` 字符串，`vmlinux.symvers` 共 14,509 个导出符号（与 v1.0 相同，NoMount 未新增/修改任何导出），并据此打包出两个 NoMount boot 镜像。**尚未上机实测**（刷入后请按第 5 节验证）。
 
 ## 验证结果
 
@@ -123,17 +125,26 @@ KernelSU 模块以外部模块方式针对本内核树编译（`patches/ksu/Kern
 | 真机启动 | ✅ LineageOS 24.0 正常启动，SELinux Enforcing |
 | KernelSU | ✅ 管理器显示“工作中 / 32767-7 / LKM”，`ksud` 开机钩子（post-fs-data / services）正常执行；`/data/adb/ksud` 自动安装成功 |
 | Droidspaces | ✅ 内核侧能力已验证：`/proc/sysvipc`（msg/sem/shm）、ipc/net/pid/user/uts 命名空间、`unshare -Ur` 可用；`SYSVIPC/NAMESPACES/...` 配置项齐全（容器实际运行以 Droidspaces App 检查为准） |
-| NoMount（v1.1 新增） | ⏳ **待验证**：已完成源码/构建脚本集成（`fs/nomount` 安装逻辑已在真实上游 `fs/Kconfig`、`fs/Makefile` 上模拟验证幂等），尚未在本树实际编译与真机测试；预期导出符号表仍为 14,509、CRC 变化 0（NoMount 不新增导出符号） |
+| NoMount 编译（v1.1） | ✅ 已在 Ubuntu 20.04 + clang 12.0.0 实际编译通过：`fs/nomount/nomount.o` 零告警（`CONFIG_WERROR=y`），`fs/nomount/built-in.a` 纳入内核 |
+| NoMount 符号（v1.1） | ✅ `vmlinux` 含 `nomount_init`、`__initcall__kmod_nomount__504_2808_nomount_init5`、`nomount_exit` 及 `NoMount: Loaded successfully` 字符串；`vmlinux.symvers` 无任何 `nomount` 导出符号 |
+| 导出符号表（v1.1 重建） | 14,509 个（与 v1.0 相同）；`patches/ksu/ksu_exports.c` 的 60 个 KSU 导出符号全部存在 |
+| `kernelsu.ko` 兼容性（v1.1） | ✅ v1.0 预编译 `kernelsu.ko` 的 239 个 `__versions` 符号引用与新 `vmlinux.symvers` 对比 **0 差异 / 0 缺失**；v1.1 用 clang 12.0.0 重新编译的 `kernelsu.ko` 与之 vermagic 一致（`5.10.198-gd2ef5045bfc1 SMP preempt mod_unload modversions aarch64`） |
+| NoMount 镜像（v1.1） | ✅ 已打包 `boot-droidspaces-nomount-20261218.img` 与 `boot-droidspaces-ksu-nomount-20261218.img`（各 64 MiB 填充）；解包核对：内核与 `Image.gz` 逐字节一致、普通版 ramdisk 为官方原版、KSU 版内嵌本次编译的 `kernelsu.ko`（SHA-256 `2f7dbf02…c25295d`） |
+| NoMount 真机（v1.1） | ⏳ **待验证**：尚未刷机；预期 `dmesg | grep NoMount` 显示 `NoMount: Loaded successfully`、`nm version` 输出 `24` |
 
 ## 预编译产物
 
-位于 `prebuilt/`（**v1.0 产物，均不含 NoMount**；含 NoMount 的内核需按[从源码构建](#从源码构建)重新生成）：
+位于 `prebuilt/`（v1.0 两个旧镜像保持不变，v1.1 新增两个内置 NoMount 的镜像）：
 
 | 文件 | 大小 | SHA-256 | 说明 |
 |---|---|---|---|
-| `boot-droidspaces-20261218.img` | 22,859,776 B | `7101acaa…941ec8` | Droidspaces 内核 + 官方 ramdisk（**无** KernelSU） |
-| `boot-droidspaces-ksu-20261218.img` | 25,604,096 B | `63005b7d…66eb1c` | 带 KernelSU 导出符号的内核 + ksud 修补过的 ramdisk（内嵌 `ksuinit` 和 `kernelsu.ko`） |
-| `kernelsu-3.3.2.ko` | 9,683,016 B | `aeac914e…b3cfbd` | 针对本内核编译的 KernelSU v3.3.2 LKM |
+| `boot-droidspaces-20261218.img` | 22,859,776 B | `7101acaa…941ec8` | v1.0：Droidspaces 内核 + 官方 ramdisk（**无** KernelSU、无 NoMount） |
+| `boot-droidspaces-ksu-20261218.img` | 25,604,096 B | `63005b7d…66eb1c` | v1.0：带 KernelSU 导出符号的内核 + ksud 修补过的 ramdisk（无 NoMount） |
+| `boot-droidspaces-nomount-20261218.img` | 67,108,864 B | `59b3182b…476645` | v1.1：Droidspaces 内核 + **内置 NoMount** + 官方 ramdisk（无 KernelSU，64 MiB 填充） |
+| `boot-droidspaces-ksu-nomount-20261218.img` | 67,108,864 B | `3405c734…e43f2e1` | v1.1：Droidspaces 内核 + **内置 NoMount** + KernelSU 导出符号 + ksud 修补过的 ramdisk（**推荐**，64 MiB 填充） |
+| `kernelsu-3.3.2.ko` | 9,680,216 B | `2f7dbf02…c25295d` | v1.1 用 clang 12.0.0 重编的 KernelSU v3.3.2 LKM（与新旧镜像均兼容） |
+
+> v1.1 的两个 NoMount 镜像由 clang 12.0.0 编译（v1.0 镜像为 r416183b / 12.0.5），kernelrelease、vermagic 与导出符号 CRC 均一致；KSU 镜像已内嵌配套的 v1.1 `kernelsu.ko`，无需另行替换。
 
 完整校验值见 `prebuilt/SHA256SUMS`。
 
@@ -153,15 +164,17 @@ adb shell getprop ro.boot.slot_suffix        # A/B 设备，如 _b；fastboot fl
 
 ```bash
 adb reboot bootloader
-# 二选一：
-fastboot flash boot prebuilt/boot-droidspaces-20261218.img       # A. 只要 Droidspaces 能力，无 root
-fastboot flash boot prebuilt/boot-droidspaces-ksu-20261218.img   # B. Droidspaces + KernelSU root（推荐）
+# 四选一：
+fastboot flash boot prebuilt/boot-droidspaces-ksu-nomount-20261218.img   # A. Droidspaces + KernelSU + NoMount（推荐，v1.1）
+fastboot flash boot prebuilt/boot-droidspaces-nomount-20261218.img       # B. Droidspaces + NoMount，无 root（v1.1）
+fastboot flash boot prebuilt/boot-droidspaces-ksu-20261218.img           # C. Droidspaces + KernelSU，无 NoMount（v1.0）
+fastboot flash boot prebuilt/boot-droidspaces-20261218.img               # D. 仅 Droidspaces，无 root、无 NoMount（v1.0）
 fastboot reboot
 ```
 
 首次开机正常需要 30–60 秒；之后 `adb shell uname -r` 应仍为 `5.10.198-gd2ef5045bfc1`。
 
-> 注：以上是 v1.0 预编译镜像（不含 NoMount）。要用 NoMount，请刷按[从源码构建](#从源码构建)重新编译出的 **KSU 镜像**（`ENABLE_NOMOUNT` 默认开启，内核同时带 Droidspaces 能力 + KSU 导出符号 + 内置 NoMount），再按下面第 3、5 步操作。
+> 注：要使用 NoMount，请刷 A 或 B 镜像（内核已内置 NoMount 驱动）；NoMount metamodule 需要 KernelSU 环境，所以实际要用 NoMount 模块请选 **A**。
 
 ### 3. KernelSU（刷了 B 镜像后）
 
@@ -219,7 +232,8 @@ fastboot reboot
 
 ```bash
 adb reboot bootloader
-fastboot flash boot boot-droidspaces-20261218.img   # 仅去掉 root，保留 Droidspaces 内核
+fastboot flash boot boot-droidspaces-20261218.img   # 仅去掉 root，保留 Droidspaces 内核（无 NoMount）
+# 保留 root 但去掉 NoMount：刷 boot-droidspaces-ksu-20261218.img（v1.0）
 # 或刷回官方内核：先用 payload_dumper 从 ROM zip 的 payload.bin 提取 boot.img
 fastboot flash boot boot.img
 fastboot reboot
@@ -229,7 +243,9 @@ fastboot reboot
 
 ## 从源码构建
 
-环境要求：Linux x86_64、`git`/`curl`、`make`、`gcc`、`bc`、`bison`、`flex`、`python3`、`patch`、`diff`、`gzip`、`xz`、`cpio`，以及 aarch64 clang 工具链（实测 Android clang-r416183b / clang 12.0.5；可来自 Android prebuilts 或 LineageOS 预编译工具链）。
+环境要求：Linux x86_64、`git`/`curl`、`make`、`gcc`、`bc`、`bison`、`flex`、`python3`（无 `python` 时脚本会自动建 shim）、`patch`、`diff`、`gzip`、`xz`、`cpio`、`libssl-dev`、`libelf-dev`，以及 aarch64 clang 工具链。实测环境：Ubuntu 20.04（WSL2）+ `clang-12`/`lld-12`（12.0.0，`CLANG_BIN=/usr/lib/llvm-12/bin`），可正常编出与官方同 kernelrelease/vermagic 的内核；正式发布建议使用 Android clang-r416183b（12.0.5）。
+
+> 内存提示：`CONFIG_LTO_CLANG_FULL` 的 `ld.lld` 链接单步虚拟内存峰值约 20 GB（单线程，约 30 分钟），8–16 GB 物理内存的机器需要配置足够 swap（实测 10 GB RAM + 20 GB swap 可完成；仅 9 GB RAM + 10 GB swap 会在链接阶段被 OOM kill）。
 
 ```bash
 # 1) 编译内核（拉取 LineageOS 源码 @ d2ef5045bfc1 → 打补丁 → 安装 NoMount 驱动 → 合并配置 → Image.gz）
@@ -258,7 +274,7 @@ python3 scripts/verify-symvers.py baseline.symvers out/vmlinux.symvers
 
 - 内核 release 字符串由 `.scmversion` 固定为 `-gd2ef5045bfc1`（`scripts/01` 自动写入），保证与 ROM 的 vendor 模块 vermagic 一致。
 - `boot-ksu` 镜像的内核是重新编译的（含导出符号），ramdisk 是官方 ramdisk 经 `ksud boot-patch` 修改（`init` → `ksuinit`，新增 `init.real`、`kernelsu.ko`、`ksu_config`）。
-- 构建全程使用 `LLVM=1 LLVM_IAS=1`，与官方内核一致的 `CONFIG_LTO_CLANG_FULL` + `CFI_CLANG_SHADOW`；全量 LTO 链接单步较慢（约 15 分钟，视机器而定）。
+- 构建全程使用 `LLVM=1 LLVM_IAS=1`，与官方内核一致的 `CONFIG_LTO_CLANG_FULL` + `CFI_CLANG_SHADOW`；全量 LTO 链接单步较慢（约 30 分钟，视机器与 swap 而定）。
 - `scripts/01` 会在 `$KERNEL_SRC` 里就地安装 `fs/nomount/` 并在 `fs/Kconfig`、`fs/Makefile` 各插入一行（幂等，可重复执行）；日志中应出现 `NoMount driver installed` 与 `== NoMount: CONFIG_NOMOUNT=y`。脚本末尾会校验最终 `.config` 里 `CONFIG_NOMOUNT=y`，缺失则直接报错退出。
 - NoMount 不新增导出符号、不改结构体布局，`verify-symvers.py` 对比官方基线仍应为 0 差异；如需同时确认 vendor 模块兼容性，用 `verify-vendor-modules.py` 复跑一遍。
 
@@ -274,14 +290,15 @@ patches/nomount/                      NoMount v2.4.0 内核驱动源码（Kconfi
 scripts/00-env.sh … 04-patch-boot-ksu.sh      构建、打包、打补丁脚本
 scripts/verify-symvers.py             导出符号 CRC 对比工具
 scripts/verify-vendor-modules.py      vendor 模块 CRC / vermagic 校验工具
-prebuilt/                             预编译 boot 镜像与 kernelsu.ko（v1.0，不含 NoMount；SHA256SUMS）
+prebuilt/                             预编译 boot 镜像（v1.0 + v1.1 NoMount）与 kernelsu.ko（SHA256SUMS）
 LICENSE                               GPL-2.0（Linux 内核）
 ```
 
 ## 已知限制
 
 - **仅适配 2026-12-18 nightly**。nightly 更新后源码提交/官方配置都会变，需要修改 `TARGET_COMMIT`、替换 `configs/official-20261218.config` 并重新构建，不能混刷。
-- **NoMount 尚未编译/真机验证**：v1.1 只做了源码与构建脚本集成。`patches/nomount/` 是上游 v2.4.0 原样源码（仅 `Makefile` 加 `-Wno-error`），上游 CI 覆盖 `android12-5.10` 目标，但本树（LineageOS/MTK 5.10.198 + clang 12 + 全量 LTO）首次编译仍可能出现 API/告警适配问题，需按报错微调后重新构建；`prebuilt/` 里的镜像仍是 v1.0（不含 NoMount）。
+- **NoMount 已编译通过但尚未真机验证**：v1.1 已在 Ubuntu 20.04 + clang 12.0.0 上完整编译、链接并打包出两个 NoMount boot 镜像（`fs/nomount/nomount.o` 在 `CONFIG_WERROR=y` 下零告警），镜像内容已解包核对；但**尚未刷机实测** NoMount 模块加载与路径重定向行为。首次刷入若遇启动异常，请刷回 `boot-droidspaces-ksu-20261218.img`（v1.0）。
+- **v1.1 镜像用 clang 12.0.0 编译**（本机无法获取 Android clang-r416183b 完整工具链），与 v1.0 的 r416183b（12.0.5）不同；kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`，已核对 v1.0 `kernelsu.ko` 的 239 个符号 CRC 全部一致、60 个 KSU 导出符号齐全，但未重新校验全部 904 个 vendor 模块（本地没有 vendor 镜像）。
 - NoMount 的 metamodule 安装脚本要求 KernelSU/APatch 环境，因此只有带 KSU 的 boot 镜像能用；且 NoMount 会接管 KSU 的模块挂载（用 VFS 注入替代 overlay）。项目本身警告其运行在内核 VFS 层、存在崩溃风险，建议保留不含 NoMount 的镜像用于回滚。
 - Droidspaces 的 `--cpus`、`--pids-limit`、device cgroup 限制不可用（见上表）；容器内再跑 Docker 等嵌套场景可能受限（未验证）。
 - 内核 `CONFIG_MODULE_SIG` 关闭、SELinux Enforcing，均与官方一致。

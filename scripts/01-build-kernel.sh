@@ -119,6 +119,16 @@ export PATH="$CLANG_BIN:$PATH"
 export ARCH=arm64 LLVM=1 LLVM_IAS=1 CC=clang
 export LC_ALL=C
 
+# Linux 5.10's scripts (link-vmlinux.sh, mksysmap, ...) invoke a bare `python`;
+# distros that only ship `python3` (e.g. Ubuntu 20.04 without python-is-python3)
+# would fail at the vmlinux link step. Provide a throwaway shim in that case.
+if ! command -v python >/dev/null 2>&1; then
+    PYSHIM="$(mktemp -d)"
+    ln -sf "$(command -v python3)" "$PYSHIM/python"
+    export PATH="$PYSHIM:$PATH"
+    echo "note: no 'python' in PATH, using python3 shim ($PYSHIM)"
+fi
+
 make -C "$KERNEL_SRC" O="$KERNEL_OUT" olddefconfig >/dev/null
 MERGE_CFGS=(
     "$REPO/patches/config/droidspaces-core.config"
@@ -144,7 +154,7 @@ for o in CGROUP_DEVICE BRIDGE_NETFILTER CGROUP_PIDS CFS_BANDWIDTH NF_TABLES; do
     printf '   %-20s %s\n' "$o" "${v:-<absent>}"
 done
 
-REL=$(make -C "$KERNEL_SRC" O="$KERNEL_OUT" kernelrelease 2>/dev/null | tail -1)
+REL=$(make --no-print-directory -C "$KERNEL_SRC" O="$KERNEL_OUT" kernelrelease 2>/dev/null | tail -1)
 echo "== kernelrelease: $REL"
 [ "$REL" = "$EXPECT_RELEASE" ] || {
     echo "ERROR: kernelrelease '$REL' != expected '$EXPECT_RELEASE'"; exit 1; }
