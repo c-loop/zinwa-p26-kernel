@@ -41,7 +41,7 @@
 - 刷了 **`boot-droidspaces-ksu-20261218.img`** / **`boot-droidspaces-ksu-nomount-20261218.img`**：开机时 ramdisk 里的 `ksuinit` 会 `finit_module` 加载 `kernelsu.ko`，KernelSU 管理器首页显示“**工作中**”就表示 root 已生效。`su` 执行、应用授权、模块管理全部由 KernelSU 管理器负责，**内核里没有内置 su 二进制，也不是“全员 root”**。
 - 刷了 **`boot-droidspaces-20261218.img`** / **`boot-droidspaces-nomount-20261218.img`**：只有 Droidspaces 容器所需的 kABI 补丁、内核配置（后者外加 NoMount 驱动），**没有任何 root**。
 - 同一代的两个镜像内核是同一份源码编译的，区别只在“是否带 60 个 KSU 导出符号 + ramdisk 是否换成 KSU 启动器”。想关掉 root 直接刷回不带 ksu 的镜像即可，数据不受影响。
-- **NoMount 驱动是内置的（`CONFIG_NOMOUNT=y`），不需要额外的 `.ko`**；安装 NoMount 模块必须用带 KSU 的镜像（`boot-droidspaces-ksu-nomount-20261218.img`）。v1.1 的两个 NoMount 镜像已用 Ubuntu 20.04 + clang 12.0.0 实际编译、打包并通过镜像内容校验（详见[验证结果](#验证结果)），**尚未上机实测**。
+- **NoMount 驱动是内置的（`CONFIG_NOMOUNT=y`），不需要额外的 `.ko`**；安装 NoMount 模块必须用带 KSU 的镜像（`boot-droidspaces-ksu-nomount-20261218.img`）。v1.1 的两个 NoMount 镜像已用 Ubuntu 20.04 + clang 12.0.0 实际编译、打包并通过镜像内容校验，并已在真机（P26，boot_b）刷入验证通过（详见[验证结果](#验证结果)）。
 
 ### 版本信息
 
@@ -111,7 +111,7 @@ KernelSU 模块以外部模块方式针对本内核树编译（`patches/ksu/Kern
   3. 配置合并阶段追加 `patches/config/nomount.config`（`CONFIG_NOMOUNT=y`；其 `select KEYS` 在官方配置里已是 `=y`），并在 `olddefconfig` 后校验 `.config` 中确实存在 `CONFIG_NOMOUNT=y`。
 - **内核侧依赖均已满足**：`CONFIG_KEYS=y`、`CONFIG_JUMP_LABEL=y`、`CONFIG_MODULE_SIG` 关闭；驱动源码对 5.10 有对应兼容分支（`inode_permission` 双参数、`vfs_getattr_nosec` 探测、`iterate`/`iterate_shared` 等）。
 - **与 KernelSU 的关系**：驱动不依赖任何 KSU 内核符号；NoMount 以 metamodule 形式安装（`metamodule=true`），由 `ksud` 负责在 `post-fs-data` 阶段执行其 `metamount.sh`——KernelSU v3.3.2 的 `ksud` 已包含 metamodule 逻辑，本仓库的 KSU LKM 方案可直接用。模块安装脚本会用 `nm version` 探测驱动，发现已内置就跳过 LKM 加载。
-- **编译验证（v1.1）**：已在 Ubuntu 20.04（WSL2）+ `clang-12`/`lld-12` 12.0.0 上实际构建通过：`fs/nomount/nomount.o` 在 `CONFIG_WERROR=y` 下**零告警**编出，`vmlinux` 中包含 `nomount_init` / `__initcall_..._nomount_init5` 及 `NoMount: Loaded successfully` 字符串，`vmlinux.symvers` 共 14,509 个导出符号（与 v1.0 相同，NoMount 未新增/修改任何导出），并据此打包出两个 NoMount boot 镜像。**尚未上机实测**（刷入后请按第 5 节验证）。
+- **编译验证（v1.1）**：已在 Ubuntu 20.04（WSL2）+ `clang-12`/`lld-12` 12.0.0 上实际构建通过：`fs/nomount/nomount.o` 在 `CONFIG_WERROR=y` 下**零告警**编出，`vmlinux` 中包含 `nomount_init` / `__initcall_..._nomount_init5` 及 `NoMount: Loaded successfully` 字符串，`vmlinux.symvers` 共 14,509 个导出符号（与 v1.0 相同，NoMount 未新增/修改任何导出），并据此打包出两个 NoMount boot 镜像。**已真机刷入验证**（P26 / boot_b：正常开机、KernelSU LKM 加载、Droidspaces 守护进程运行、NoMount metamodule 安装后开机日志正常）。
 
 ## 验证结果
 
@@ -130,7 +130,7 @@ KernelSU 模块以外部模块方式针对本内核树编译（`patches/ksu/Kern
 | 导出符号表（v1.1 重建） | 14,509 个（与 v1.0 相同）；`patches/ksu/ksu_exports.c` 的 60 个 KSU 导出符号全部存在 |
 | `kernelsu.ko` 兼容性（v1.1） | ✅ v1.0 预编译 `kernelsu.ko` 的 239 个 `__versions` 符号引用与新 `vmlinux.symvers` 对比 **0 差异 / 0 缺失**；v1.1 用 clang 12.0.0 重新编译的 `kernelsu.ko` 与之 vermagic 一致（`5.10.198-gd2ef5045bfc1 SMP preempt mod_unload modversions aarch64`） |
 | NoMount 镜像（v1.1） | ✅ 已打包 `boot-droidspaces-nomount-20261218.img` 与 `boot-droidspaces-ksu-nomount-20261218.img`（各 64 MiB 填充）；解包核对：内核与 `Image.gz` 逐字节一致、普通版 ramdisk 为官方原版、KSU 版内嵌本次编译的 `kernelsu.ko`（SHA-256 `2f7dbf02…c25295d`） |
-| NoMount 真机（v1.1） | ⏳ **待验证**：尚未刷机；预期 `dmesg | grep NoMount` 显示 `NoMount: Loaded successfully`、`nm version` 输出 `24` |
+| NoMount 真机（v1.1） | ✅ 已刷入 `boot-droidspaces-ksu-nomount-20261218.img`（P26 / `boot_b`）：`/proc/version` 为本次 clang 12.0.0 构建；KernelSU LKM 已加载（`/proc/modules` 含 `kernelsu (O)`，logcat `KernelSU: post-fs-data triggered`）；vendor 模块（wlan/wmt 等）正常加载；安装 NoMount v2.4.0 metamodule 后开机日志 `NoMount module boot log started` → `Kernel API ready (post-fs-data)` → `boot completed safely.`，root 终端 `nm version` 输出 `24`、`dmesg` 可见 `NoMount: Loaded successfully` |
 
 ## 预编译产物
 
@@ -175,6 +175,8 @@ fastboot reboot
 首次开机正常需要 30–60 秒；之后 `adb shell uname -r` 应仍为 `5.10.198-gd2ef5045bfc1`。
 
 > 注：要使用 NoMount，请刷 A 或 B 镜像（内核已内置 NoMount 驱动）；NoMount metamodule 需要 KernelSU 环境，所以实际要用 NoMount 模块请选 **A**。
+>
+> Windows 刷机提示：MTK fastboot 设备（`VID_0E8D&PID_201C`）若 `fastboot devices` 为空，是缺少驱动——用 [Zadig](https://github.com/pbatard/libwdi/releases) 给它装 WinUSB 后，还需把设备 `DeviceInterfaceGUIDs` 改为 `{F72FE0D4-CBCB-407d-8814-9ED673D0DD6B}` 并重启设备（Windows 版 `fastboot.exe` 只枚举该接口 GUID，Linux / macOS 无此问题）。
 
 ### 3. KernelSU（刷了 B 镜像后）
 
@@ -227,6 +229,7 @@ fastboot reboot
    - 驱动是 `CONFIG_NOMOUNT=y` 内置的，**不要**再加载其它来源的 `nomount.ko`；模块与驱动协议要配套（v2.4.0 模块 ↔ 驱动 v24）。
    - 不带 KSU 的镜像无法通过管理器安装该模块（安装脚本要求 KernelSU/APatch 环境）。
    - 回滚：在 KernelSU 管理器里禁用/卸载 NoMount 模块并重启即可；要彻底去掉内核侧代码，用 `ENABLE_NOMOUNT=0` 重新编译或刷回不含 NoMount 的 boot 镜像。NoMount 不改任何分区、规则只在内存中，重启不残留。
+   - **NoMount WebUI 显示“未找到需要挂载的模块”是正常现象**：NoMount 只扫描 `/data/adb/modules/*/` 下的 `system/`、`vendor/`、`product/`、`system_ext/` 等分区目录并自动生成注入规则（`nomount` 自身及 `disable`/`skip_mount`/`remove` 模块会被跳过）。只装了 `nomount` 与 `droidspaces`（后者只有脚本，没有 system 文件）时列表为空；照常通过 KernelSU 管理器安装带 system 文件的模块（hosts 模块、系统精简等）后，重启或热加载即可看到“N 个模块注入中”。也可用 `nm rule add <虚拟路径> <真实路径>` 临时验证（重启失效）。
 
 ### 6. 回滚 / 去掉 root
 
@@ -297,7 +300,7 @@ LICENSE                               GPL-2.0（Linux 内核）
 ## 已知限制
 
 - **仅适配 2026-12-18 nightly**。nightly 更新后源码提交/官方配置都会变，需要修改 `TARGET_COMMIT`、替换 `configs/official-20261218.config` 并重新构建，不能混刷。
-- **NoMount 已编译通过但尚未真机验证**：v1.1 已在 Ubuntu 20.04 + clang 12.0.0 上完整编译、链接并打包出两个 NoMount boot 镜像（`fs/nomount/nomount.o` 在 `CONFIG_WERROR=y` 下零告警），镜像内容已解包核对；但**尚未刷机实测** NoMount 模块加载与路径重定向行为。首次刷入若遇启动异常，请刷回 `boot-droidspaces-ksu-20261218.img`（v1.0）。
+- **NoMount 已完成真机验证（启动 / root / 模块注入框架）**：v1.1 镜像已刷入 P26 实测通过（见[验证结果](#验证结果)）；但未做大规模路径重定向回归（如同时注入多个 system 模块、白名单隔离、hide/opaque 目录等场景）。NoMount 官方仍提示其运行在内核 VFS 层存在崩溃风险，建议保留不含 NoMount 的镜像（`boot-droidspaces-ksu-20261218.img`）用于回滚。
 - **v1.1 镜像用 clang 12.0.0 编译**（本机无法获取 Android clang-r416183b 完整工具链），与 v1.0 的 r416183b（12.0.5）不同；kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`，已复核 v1.0 `kernelsu.ko` 的 239 个符号 CRC 全部一致、60 个 KSU 导出符号齐全，并用官方 ROM 的 904 个 vendor 模块复跑 `verify-vendor-modules.py`：35,773 处符号引用 0 CRC 不匹配、vermagic 全部一致（仅 `lzo.ko`/`lzo-rle.ko` 因 `modinfo -F vermagic` 解析为空，其 `.modinfo` 段内 vermagic 字符串确认为同一值）。
 - NoMount 的 metamodule 安装脚本要求 KernelSU/APatch 环境，因此只有带 KSU 的 boot 镜像能用；且 NoMount 会接管 KSU 的模块挂载（用 VFS 注入替代 overlay）。项目本身警告其运行在内核 VFS 层、存在崩溃风险，建议保留不含 NoMount 的镜像用于回滚。
 - Droidspaces 的 `--cpus`、`--pids-limit`、device cgroup 限制不可用（见上表）；容器内再跑 Docker 等嵌套场景可能受限（未验证）。
