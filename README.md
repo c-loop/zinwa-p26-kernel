@@ -119,7 +119,7 @@ KernelSU 模块以外部模块方式针对本内核树编译（`patches/ksu/Kern
 |---|---|
 | 导出符号表（相对官方基线） | 14,449 → 14,509（+60，全部为 KernelSU 所需） |
 | 已有导出符号 CRC 变化 | **0** |
-| 904 个官方 vendor 模块（721 vendor_dlkm + 183 vendor_boot，35,773 处符号引用） | **0 CRC 不匹配**，vermagic 全部一致 |
+| 904 个官方 vendor 模块（721 vendor_dlkm + 183 vendor_boot，35,773 处符号引用） | ✅ v1.1 重建内核已复跑 `verify-vendor-modules.py`（模块取自官方 `vendor_boot.img` 与 ROM `payload.bin` 的 `vendor_dlkm`）：**0 CRC 不匹配**，904 个模块 vermagic 均为 `5.10.198-gd2ef5045bfc1 SMP preempt mod_unload modversions aarch64`；6,153 处引用由其它 vendor 模块自行导出（正常） |
 | 内核版本字符串 | `5.10.198-gd2ef5045bfc1`（与 ROM 一致） |
 | `kernelsu.ko` vermagic | `5.10.198-gd2ef5045bfc1 SMP preempt mod_unload modversions aarch64` |
 | 真机启动 | ✅ LineageOS 24.0 正常启动，SELinux Enforcing |
@@ -276,7 +276,7 @@ python3 scripts/verify-symvers.py baseline.symvers out/vmlinux.symvers
 - `boot-ksu` 镜像的内核是重新编译的（含导出符号），ramdisk 是官方 ramdisk 经 `ksud boot-patch` 修改（`init` → `ksuinit`，新增 `init.real`、`kernelsu.ko`、`ksu_config`）。
 - 构建全程使用 `LLVM=1 LLVM_IAS=1`，与官方内核一致的 `CONFIG_LTO_CLANG_FULL` + `CFI_CLANG_SHADOW`；全量 LTO 链接单步较慢（约 30 分钟，视机器与 swap 而定）。
 - `scripts/01` 会在 `$KERNEL_SRC` 里就地安装 `fs/nomount/` 并在 `fs/Kconfig`、`fs/Makefile` 各插入一行（幂等，可重复执行）；日志中应出现 `NoMount driver installed` 与 `== NoMount: CONFIG_NOMOUNT=y`。脚本末尾会校验最终 `.config` 里 `CONFIG_NOMOUNT=y`，缺失则直接报错退出。
-- NoMount 不新增导出符号、不改结构体布局，`verify-symvers.py` 对比官方基线仍应为 0 差异；如需同时确认 vendor 模块兼容性，用 `verify-vendor-modules.py` 复跑一遍。
+- NoMount 不新增导出符号、不改结构体布局；v1.1 已用官方 ROM 提取的模块复跑 `verify-vendor-modules.py`（`unpack_bootimg.py --boot_img vendor_boot.img` 解出的 ramdisk 模块 + `payload-dumper-go -p vendor_dlkm` 解出的 `vendor_dlkm.img` 内模块）确认兼容。
 
 ## 仓库结构
 
@@ -298,7 +298,7 @@ LICENSE                               GPL-2.0（Linux 内核）
 
 - **仅适配 2026-12-18 nightly**。nightly 更新后源码提交/官方配置都会变，需要修改 `TARGET_COMMIT`、替换 `configs/official-20261218.config` 并重新构建，不能混刷。
 - **NoMount 已编译通过但尚未真机验证**：v1.1 已在 Ubuntu 20.04 + clang 12.0.0 上完整编译、链接并打包出两个 NoMount boot 镜像（`fs/nomount/nomount.o` 在 `CONFIG_WERROR=y` 下零告警），镜像内容已解包核对；但**尚未刷机实测** NoMount 模块加载与路径重定向行为。首次刷入若遇启动异常，请刷回 `boot-droidspaces-ksu-20261218.img`（v1.0）。
-- **v1.1 镜像用 clang 12.0.0 编译**（本机无法获取 Android clang-r416183b 完整工具链），与 v1.0 的 r416183b（12.0.5）不同；kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`，已核对 v1.0 `kernelsu.ko` 的 239 个符号 CRC 全部一致、60 个 KSU 导出符号齐全，但未重新校验全部 904 个 vendor 模块（本地没有 vendor 镜像）。
+- **v1.1 镜像用 clang 12.0.0 编译**（本机无法获取 Android clang-r416183b 完整工具链），与 v1.0 的 r416183b（12.0.5）不同；kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`，已复核 v1.0 `kernelsu.ko` 的 239 个符号 CRC 全部一致、60 个 KSU 导出符号齐全，并用官方 ROM 的 904 个 vendor 模块复跑 `verify-vendor-modules.py`：35,773 处符号引用 0 CRC 不匹配、vermagic 全部一致（仅 `lzo.ko`/`lzo-rle.ko` 因 `modinfo -F vermagic` 解析为空，其 `.modinfo` 段内 vermagic 字符串确认为同一值）。
 - NoMount 的 metamodule 安装脚本要求 KernelSU/APatch 环境，因此只有带 KSU 的 boot 镜像能用；且 NoMount 会接管 KSU 的模块挂载（用 VFS 注入替代 overlay）。项目本身警告其运行在内核 VFS 层、存在崩溃风险，建议保留不含 NoMount 的镜像用于回滚。
 - Droidspaces 的 `--cpus`、`--pids-limit`、device cgroup 限制不可用（见上表）；容器内再跑 Docker 等嵌套场景可能受限（未验证）。
 - 内核 `CONFIG_MODULE_SIG` 关闭、SELinux Enforcing，均与官方一致。
