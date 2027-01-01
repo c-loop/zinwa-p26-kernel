@@ -1,9 +1,9 @@
 # Zinwa P26 自定义内核（LineageOS 24.0 / Android 17 · Droidspaces + KernelSU + NoMount）
 
-适用于 **Zinwa P26（MT6789 / Q25）** 的 LineageOS 24.0 nightly（2026-12-18 / 2026-12-25，两版内核源码相同）内核修改版：
+适用于 **Zinwa P26（MT6789 / Q25）** 的 LineageOS 24.0 nightly（2026-12-18 / 2026-12-25 / 2027-01-01，内核源码与官方配置相同）内核修改版：
 在官方内核基础上加入 **Droidspaces 容器所需 kABI 补丁与配置**，新增 **KernelSU v3.3.2 LKM 的导出符号**，并内置 **NoMount v2.4.0 免挂载 VFS 路径重定向驱动**，同时保持原有 vendor 模块 ABI 完全兼容。
 
-> **English summary**: Custom Linux 5.10.198 kernel for the Zinwa P26 (MT6789 / Q25) running LineageOS 24.0 / Android 17 (nightly 2026-12-18, also compatible with 2026-12-25 since both use the same kernel source, config and vendor modules). It adds the Droidspaces kABI patches and container config (SYSVIPC, POSIX mqueue, IPC/PID/UTS/NET/USER namespaces, NAT/macvlan/veth), exports the 60 kernel-internal symbols required by the KernelSU v3.3.2 LKM, and builds in the NoMount v2.4.0 VFS path-redirection driver (`CONFIG_NOMOUNT=y`, self-contained in `fs/nomount`, no core VFS patches, no new exports) — while keeping the vendor-module ABI untouched (904 vendor modules, 0 CRC mismatches, existing export CRCs unchanged). Prebuilt boot images and `kernelsu.ko` are in `prebuilt/`; everything needed to rebuild from source is in `patches/`, `configs/` and `scripts/`.
+> **English summary**: Custom Linux 5.10.198 kernel for the Zinwa P26 (MT6789 / Q25) running LineageOS 24.0 / Android 17 (nightly 2026-12-18, 2026-12-25 and 2027-01-01 share the same kernel source, config and vendor modules; the `*-20270101.img` images are repacked with the 2027-01-01 ramdisk and have neutralized build strings). It adds the Droidspaces kABI patches and container config (SYSVIPC, POSIX mqueue, IPC/PID/UTS/NET/USER namespaces, NAT/macvlan/veth), exports the 60 kernel-internal symbols required by the KernelSU v3.3.2 LKM, and builds in the NoMount v2.4.0 VFS path-redirection driver (`CONFIG_NOMOUNT=y`, self-contained in `fs/nomount`, no core VFS patches, no new exports) — while keeping the vendor-module ABI untouched (904 vendor modules, 0 CRC mismatches, existing export CRCs unchanged). Prebuilt boot images and `kernelsu.ko` are in `prebuilt/`; everything needed to rebuild from source is in `patches/`, `configs/` and `scripts/`.
 
 ## 目录
 
@@ -35,8 +35,10 @@
 | `prebuilt/boot-droidspaces-20261218.img` | Droidspaces 内核（kABI 补丁 + 容器配置）+ 官方原始 ramdisk（v1.0，**不含 NoMount**） | ❌ **不带 root** |
 | `prebuilt/boot-droidspaces-ksu-20261218.img` | 重新编译的内核（含 KernelSU 所需 60 个导出符号）+ `ksud` 修补过的 ramdisk（v1.0，**不含 NoMount**） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
 | `prebuilt/boot-droidspaces-nomount-20261218.img` | 同上 Droidspaces 内核 + **内置 NoMount v2.4.0**（`CONFIG_NOMOUNT=y`）+ 官方原始 ramdisk（v1.1） | ❌ **不带 root** |
-| `prebuilt/boot-droidspaces-ksu-nomount-20261218.img` | Droidspaces 内核 + **内置 NoMount v2.4.0** + KernelSU 60 个导出符号 + `ksud` 修补过的 ramdisk（v1.1，**推荐**） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
-| `prebuilt/kernelsu-3.3.2.ko` | 针对本内核编译的 KernelSU LKM 模块（v1.1 已用本次工具链重编，与两个 KSU 镜像均兼容） | 供自行用 `ksud` 打包/升级 |
+| `prebuilt/boot-droidspaces-ksu-nomount-20261218.img` | Droidspaces 内核 + **内置 NoMount v2.4.0** + KernelSU 60 个导出符号 + `ksud` 修补过的 ramdisk（v1.1，适配 20261218 / 20261225） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
+| `prebuilt/boot-droidspaces-nomount-20270101.img` | 同上内核 + NoMount，**使用 2027-01-01 官方 ramdisk 重新打包**（v1.2，无 root；内核构建串已脱敏） | ❌ **不带 root** |
+| `prebuilt/boot-droidspaces-ksu-nomount-20270101.img` | Droidspaces + NoMount + KernelSU，**2027-01-01 官方 ramdisk + 脱敏内核与 `kernelsu.ko`**（v1.2，**2027-01-01 推荐**） | ✅ **带 root（KernelSU v3.3.2 LKM）** |
+| `prebuilt/kernelsu-3.3.2.ko` | 针对本内核编译的 KernelSU LKM 模块（v1.2 已去除 `/home/cloop` 构建路径，与两代 KSU 镜像均兼容） | 供自行用 `ksud` 打包/升级 |
 
 - 刷了 **`boot-droidspaces-ksu-20261218.img`** / **`boot-droidspaces-ksu-nomount-20261218.img`**：开机时 ramdisk 里的 `ksuinit` 会 `finit_module` 加载 `kernelsu.ko`，KernelSU 管理器首页显示“**工作中**”就表示 root 已生效。`su` 执行、应用授权、模块管理全部由 KernelSU 管理器负责，**内核里没有内置 su 二进制，也不是“全员 root”**。
 - 刷了 **`boot-droidspaces-20261218.img`** / **`boot-droidspaces-nomount-20261218.img`**：只有 Droidspaces 容器所需的 kABI 补丁、内核配置（后者外加 NoMount 驱动），**没有任何 root**。
@@ -47,8 +49,8 @@
 
 | 项目 | 版本 / 值 |
 |---|---|
-| 仓库版本 | **v1.1**（2026-12-26，新增 NoMount 内置支持并已实际编译、打包 boot 镜像；v1.0 为 2026-12-25 首次发布） |
-| 适配 ROM | LineageOS 24.0 nightly `20261218` / `20261225`（`lineage-24.0-20261218-nightly-P26-signed.zip`、`lineage-24.0-20261225-nightly-P26-signed.zip`）· Android 17 / API 37 · build `CP2A.260605.016` |
+| 仓库版本 | **v1.2**（2027-01-01，适配 20270101 nightly：用 20270101 官方 ramdisk 重打 boot 镜像，并脱敏内核构建串；v1.1 为 2026-12-26 新增 NoMount；v1.0 为 2026-12-25 首次发布） |
+| 适配 ROM | LineageOS 24.0 nightly `20261218` / `20261225` / `20270101`（`lineage-24.0-20261218-nightly-P26-signed.zip`、`lineage-24.0-20261225-nightly-P26-signed.zip`、`lineage-24.0-20270101-nightly-P26-signed.zip`）· Android 17 / API 37 · build `CP2A.260605.016` |
 | 内核 | `5.10.198-gd2ef5045bfc1` · 源码 `LineageOS/android_kernel_xelex_mt6789` @ `d2ef5045bfc199f1b2326b859b4386c243c5533c` |
 | 内核编译（v1.0 官方对齐） | Android clang `r416183b`（clang 12.0.5）· `LLVM=1 LLVM_IAS=1` · `CONFIG_LTO_CLANG_FULL` + `CONFIG_CFI_CLANG` · `LLVM=1` 链接 |
 | 内核编译（v1.1 本次实测） | Ubuntu 20.04 `clang-12` / `lld-12`（clang **12.0.0**）· 相同配置与 LTO/CFI 选项 · kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`；构建产物与 v1.0 的 `kernelsu.ko` 239 个符号 CRC 全部一致 |
@@ -57,6 +59,14 @@
 | KernelSU 内核驱动 | v3.3.2 **LKM** · `KSU_VERSION=32767` · UAPI 7 · `vermagic 5.10.198-gd2ef5045bfc1 SMP preempt mod_unload modversions aarch64` |
 | 打包用 ksud | v3.3.2（`ksud boot-patch`） |
 | Droidspaces 兼容 | 内核侧要求已满足：`/proc/sysvipc`、ipc/net/pid/user/uts 命名空间、`unshare -Ur` 均可用；ABI 与官方 904 个 vendor 模块 0 冲突 |
+
+### v1.2（20270101 适配与脱敏）
+
+- **内核源码零改动**：20270101 nightly 的内核 revision 仍为 `d2ef5045bfc1`，官方内核配置与 20261225 逐行一致；`vendor_boot` 的 dtb、bootconfig 和 183 个 `.ko` 与 20261225 逐字节一致，仅 userspace ramdisk 的 `init`、`ueventd`、`sepolicy`、`default.prop`、`prop.default` 更新。故沿用 v1.1 编译的 `Image.gz`，仅用 **20270101 官方 boot ramdisk** 重新打包出 `boot-droidspaces-{nomount,ksu-nomount}-20270101.img`。
+- **个人信息脱敏**：v1.1 内核 banner 中的 `cloop@LAPTOP-OOHMGTKN` 替换为中性串 `android-mt6789-build`（不含 `@`、项目代号或主机名；两处 banner 字符串原位缩短并补 NUL）；clang 串对齐为 `Android (12019328) clang version 17.0.2`，真实 build stamp `#6 SMP PREEMPT Sun Dec 27 01:26:48 CST 2026` 保持不变。`kernelsu.ko` 中 84 处构建路径 `/home/cloop` 替换为 `/builds/p26`。`/proc/version` 不再含任何个人信息，且与 `uname -v` 完全一致。
+- **真机验证（P26，A/B 槽 `_b`）**：官方 20261225 → `adb sideload lineage-24.0-20270101-nightly-P26-signed.zip` 保留数据升级成功；刷入 `boot-droidspaces-ksu-nomount-20270101.img` 后正常开机，`/proc/version` 为 `Linux version 5.10.198-gd2ef5045bfc1 (android-mt6789-build) (Android (12019328) clang version 17.0.2) #6 SMP PREEMPT Sun Dec 27 01:26:48 CST 2026`，KernelSU LKM 加载、13 个模块与数据保留、SELinux Enforcing、NoMount `nm version` 24、`nomount: boot completed safely.`。
+- **电量补丁（dtbo）**：20270101 的 `dtbo.img` DTB 载荷与 20261225 完全相同（仅 AVB 指纹尾部变化），保留原电池 4.53 V/3860 mAh 补丁：以 20270101 官方 dtbo 为底替换补丁 DTB 生成，刷入后 `charge_full_design = 3860000`。
+- **GApps 提醒**：A/B OTA 后若未在 recovery 重启并重新 sideload GApps，`/system` 里的 GApps 不会自动恢复（本次实测 `30-gapps.sh` 会丢失，需重新 sideload `MindTheGapps-17.0.0-arm64-20261127_104311.zip`），数据本身不受影响。
 
 ## 改动内容
 
@@ -317,7 +327,7 @@ LICENSE                               GPL-2.0（Linux 内核）
 
 ## 已知限制
 
-- **适配 2026-12-18 与 2026-12-25 两个 nightly**（两者内核源码提交 `d2ef5045bfc1`、官方配置、vendor 模块完全相同，同一份内核镜像通用）。如果之后的 nightly 更新了内核源码或配置（`uname -r` 不再为 `5.10.198-gd2ef5045bfc1`），需要修改 `TARGET_COMMIT`、替换 `configs/official-*.config` 并重新构建，不能混刷旧 boot。
+- **适配 2026-12-18 / 2026-12-25 / 2027-01-01 三个 nightly**（内核源码提交均为 `d2ef5045bfc1`、官方内核配置一致、`vendor_boot` 的 183 个模块相同；20270101 的 userspace ramdisk 有更新，请使用 `*-20270101.img` 镜像）。如果之后的 nightly 更新了内核源码或配置（`uname -r` 不再为 `5.10.198-gd2ef5045bfc1`），需要修改 `TARGET_COMMIT`、替换 `configs/official-*.config` 并重新构建，不能混刷旧 boot。
 - **NoMount 已完成真机验证（启动 / root / 模块注入框架）**：v1.1 镜像已刷入 P26 实测通过（见[验证结果](#验证结果)）；但未做大规模路径重定向回归（如同时注入多个 system 模块、白名单隔离、hide/opaque 目录等场景）。NoMount 官方仍提示其运行在内核 VFS 层存在崩溃风险，建议保留不含 NoMount 的镜像（`boot-droidspaces-ksu-20261218.img`）用于回滚。
 - **v1.1 镜像用 clang 12.0.0 编译**（本机无法获取 Android clang-r416183b 完整工具链），与 v1.0 的 r416183b（12.0.5）不同；kernelrelease 仍为 `5.10.198-gd2ef5045bfc1`，已复核 v1.0 `kernelsu.ko` 的 239 个符号 CRC 全部一致、60 个 KSU 导出符号齐全，并用官方 ROM 的 904 个 vendor 模块复跑 `verify-vendor-modules.py`：35,773 处符号引用 0 CRC 不匹配、vermagic 全部一致（仅 `lzo.ko`/`lzo-rle.ko` 因 `modinfo -F vermagic` 解析为空，其 `.modinfo` 段内 vermagic 字符串确认为同一值）。
 - NoMount 的 metamodule 安装脚本要求 KernelSU/APatch 环境，因此只有带 KSU 的 boot 镜像能用；且 NoMount 会接管 KSU 的模块挂载（用 VFS 注入替代 overlay）。项目本身警告其运行在内核 VFS 层、存在崩溃风险，建议保留不含 NoMount 的镜像用于回滚。
