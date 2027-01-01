@@ -64,8 +64,7 @@
 
 - **内核源码零改动**：20270101 nightly 的内核 revision 仍为 `d2ef5045bfc1`，官方内核配置与 20261225 逐行一致；`vendor_boot` 的 dtb、bootconfig 和 183 个 `.ko` 与 20261225 逐字节一致，仅 userspace ramdisk 的 `init`、`ueventd`、`sepolicy`、`default.prop`、`prop.default` 更新。故沿用 v1.1 编译的 `Image.gz`，仅用 **20270101 官方 boot ramdisk** 重新打包出 `boot-droidspaces-{nomount,ksu-nomount}-20270101.img`。
 - **个人信息脱敏**：v1.1 内核 banner 中的 `cloop@LAPTOP-OOHMGTKN` 替换为中性串 `android-mt6789-build`（不含 `@`、项目代号或主机名；两处 banner 字符串原位缩短并补 NUL）；clang 串对齐为 `Android (12019328) clang version 17.0.2`，真实 build stamp `#6 SMP PREEMPT Sun Dec 27 01:26:48 CST 2026` 保持不变。`kernelsu.ko` 中 84 处构建路径 `/home/cloop` 替换为 `/builds/p26`。`/proc/version` 不再含任何个人信息，且与 `uname -v` 完全一致。
-- **真机验证（P26，A/B 槽 `_b`）**：官方 20261225 → `adb sideload lineage-24.0-20270101-nightly-P26-signed.zip` 保留数据升级成功；刷入 `boot-droidspaces-ksu-nomount-20270101.img` 后正常开机，`/proc/version` 为 `Linux version 5.10.198-gd2ef5045bfc1 (android-mt6789-build) (Android (12019328) clang version 17.0.2) #6 SMP PREEMPT Sun Dec 27 01:26:48 CST 2026`，KernelSU LKM 加载、13 个模块与数据保留、SELinux Enforcing、NoMount `nm version` 24、`nomount: boot completed safely.`。
-- **电量补丁（dtbo）**：20270101 的 `dtbo.img` DTB 载荷与 20261225 完全相同（仅 AVB 指纹尾部变化），保留原电池 4.53 V/3860 mAh 补丁：以 20270101 官方 dtbo 为底替换补丁 DTB 生成，刷入后 `charge_full_design = 3860000`。
+- **真机验证（P26，A/B 槽 `_b`）**：官方 20261225 → `adb sideload lineage-24.0-20270101-nightly-P26-signed.zip` 保留数据升级成功；刷入 `boot-droidspaces-ksu-nomount-20270101.img` 后正常开机，`/proc/version` 为 `Linux version 5.10.198-gd2ef5045bfc1 (android-mt6789-build) (Android (12019328) clang version 17.0.2) #6 SMP PREEMPT Sun Dec 27 01:26:48 CST 2026`，KernelSU LKM 加载、原有模块与数据保留、SELinux Enforcing、NoMount `nm version` 24、`nomount: boot completed safely.`。
 - **GApps 提醒**：A/B OTA 后若未在 recovery 重启并重新 sideload GApps，`/system` 里的 GApps 不会自动恢复（本次实测 `30-gapps.sh` 会丢失，需重新 sideload `MindTheGapps-17.0.0-arm64-20261127_104311.zip`），数据本身不受影响。
 
 ## 改动内容
